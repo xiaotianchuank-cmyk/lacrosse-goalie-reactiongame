@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ゴーリートレーニング</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: sans-serif; background: #f0f4f8; min-height: 100vh; padding: 1rem; }
+    .header { text-align: center; margin-bottom: 1rem; }
+    .header h1 { font-size: 20px; font-weight: 500; color: #222; }
+    .header p { font-size: 13px; color: #888; margin-top: 4px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 1rem; }
+    .zone { aspect-ratio: 1; border-radius: 12px; border: 1px solid #ddd; background: #f9f9f9; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: background 0.08s, border 0.08s; }
+    .zone.active { background: #378ADD; border-color: #185FA5; }
+    .zone-icon { font-size: 28px; margin-bottom: 4px; }
+    .zone-label { font-size: 12px; color: #aaa; }
+    .zone.active .zone-label { color: #B5D4F4; }
+    .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 1rem; }
+    .stat { background: #f0f4f8; border-radius: 8px; padding: 10px 8px; text-align: center; }
+    .stat-val { font-size: 22px; font-weight: 500; color: #222; }
+    .stat-label { font-size: 11px; color: #888; margin-top: 2px; }
+    .controls { display: flex; flex-direction: column; gap: 10px; }
+    .range-row { display: flex; align-items: center; gap: 10px; }
+    .range-row label { font-size: 13px; color: #666; white-space: nowrap; min-width: 60px; }
+    .range-row input { flex: 1; }
+    .range-row span { font-size: 13px; font-weight: 500; color: #222; min-width: 30px; }
+    .btn-row { display: flex; gap: 8px; }
+    .btn { flex: 1; padding: 12px; border: 1px solid #ddd; border-radius: 8px; background: white; color: #333; font-size: 15px; cursor: pointer; }
+    .btn:hover { background: #f5f5f5; }
+    .btn.primary { background: #378ADD; border-color: #185FA5; color: white; }
+    .btn.primary:hover { background: #185FA5; }
+    .btn.danger { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+    .history { margin-top: 10px; font-size: 13px; color: #888; text-align: center; min-height: 20px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>🥍 ゴーリートレーニング</h1>
+    <p>光ったゾーンにクロスを動かせ！</p>
+  </div>
+
+  <div class="grid">
+    <div class="zone" id="z0"><div class="zone-icon">↖️</div><div class="zone-label">左上</div></div>
+    <div class="zone" id="z1"><div class="zone-icon">⬆️</div><div class="zone-label">上中</div></div>
+    <div class="zone" id="z2"><div class="zone-icon">↗️</div><div class="zone-label">右上</div></div>
+    <div class="zone" id="z3"><div class="zone-icon">⬅️</div><div class="zone-label">左中</div></div>
+    <div class="zone" id="z4"><div class="zone-icon">🎯</div><div class="zone-label">中央</div></div>
+    <div class="zone" id="z5"><div class="zone-icon">➡️</div><div class="zone-label">右中</div></div>
+    <div class="zone" id="z6"><div class="zone-icon">↙️</div><div class="zone-label">左下</div></div>
+    <div class="zone" id="z7"><div class="zone-icon">⬇️</div><div class="zone-label">下中</div></div>
+    <div class="zone" id="z8"><div class="zone-icon">↘️</div><div class="zone-label">右下</div></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-val" id="count">0</div><div class="stat-label">シュート数</div></div>
+    <div class="stat"><div class="stat-val" id="elapsed">0s</div><div class="stat-label">経過時間</div></div>
+  </div>
+
+  <div class="controls">
+    <div class="range-row">
+      <label>最短間隔</label>
+      <input type="range" min="7" max="9" step="1" value="7" id="minSpeed" />
+      <span id="min-out">7s</span>
+    </div>
+    <div class="range-row">
+      <label>最長間隔</label>
+      <input type="range" min="8" max="20" step="1" value="10" id="maxSpeed" />
+      <span id="max-out">10s</span>
+    </div>
+    <div class="btn-row">
+      <button class="btn primary" id="startBtn" onclick="toggleStart()">▶ スタート</button>
+      <button class="btn" onclick="reset()">↺ リセット</button>
+    </div>
+  </div>
+  <div class="history" id="history"></div>
+
+  <script>
+    let running = false;
+    let timer = null;
+    let shotCount = 0;
+    let elapsedTimer = null;
+    let elapsedSec = 0;
+
+    document.getElementById('minSpeed').addEventListener('input', function() {
+      document.getElementById('min-out').textContent = this.value + 's';
+      if (parseInt(this.value) >= parseInt(document.getElementById('maxSpeed').value)) {
+        document.getElementById('maxSpeed').value = parseInt(this.value) + 1;
+        document.getElementById('max-out').textContent = (parseInt(this.value) + 1) + 's';
+      }
+    });
+
+    document.getElementById('maxSpeed').addEventListener('input', function() {
+      document.getElementById('max-out').textContent = this.value + 's';
+      if (parseInt(this.value) <= parseInt(document.getElementById('minSpeed').value)) {
+        document.getElementById('minSpeed').value = parseInt(this.value) - 1;
+        document.getElementById('min-out').textContent = (parseInt(this.value) - 1) + 's';
+      }
+    });
+
+    function getInterval() {
+      const min = parseInt(document.getElementById('minSpeed').value);
+      const max = parseInt(document.getElementById('maxSpeed').value);
+      return min + Math.random() * (max - min);
+    }
+
+    function clearActive() {
+      for (let i = 0; i < 9; i++) {
+        document.getElementById('z' + i).classList.remove('active');
+      }
+    }
+
+    function flash() {
+      clearActive();
+      const next = Math.floor(Math.random() * 9);
+      document.getElementById('z' + next).classList.add('active');
+      shotCount++;
+      document.getElementById('count').textContent = shotCount;
+      timer = setTimeout(() => {
+        if (running) flash();
+      }, getInterval() * 1000);
+    }
+
+    function toggleStart() {
+      if (!running) {
+        running = true;
+        document.getElementById('startBtn').textContent = '⏸ ストップ';
+        document.getElementById('startBtn').className = 'btn danger';
+        elapsedTimer = setInterval(() => {
+          elapsedSec++;
+          document.getElementById('elapsed').textContent = elapsedSec + 's';
+        }, 1000);
+        flash();
+      } else {
+        running = false;
+        clearTimeout(timer);
+        clearInterval(elapsedTimer);
+        clearActive();
+        document.getElementById('startBtn').textContent = '▶ スタート';
+        document.getElementById('startBtn').className = 'btn primary';
+        document.getElementById('history').textContent = '合計 ' + shotCount + ' 本 ／ ' + elapsedSec + '秒';
+      }
+    }
+
+    function reset() {
+      running = false;
+      clearTimeout(timer);
+      clearInterval(elapsedTimer);
+      clearActive();
+      shotCount = 0;
+      elapsedSec = 0;
+      document.getElementById('count').textContent = '0';
+      document.getElementById('elapsed').textContent = '0s';
+      document.getElementById('startBtn').textContent = '▶ スタート';
+      document.getElementById('startBtn').className = 'btn primary';
+      document.getElementById('history').textContent = '';
+    }
+  </script>
+</body>
+</html>
